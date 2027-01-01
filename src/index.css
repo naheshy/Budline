@@ -432,6 +432,10 @@ input {
   padding: 8px;
 }
 
+.event-card {
+  background: #f7edd4;
+}
+
 .place-card p,
 .demon-line {
   margin: 4px 0 0;
