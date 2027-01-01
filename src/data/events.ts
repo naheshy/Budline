@@ -1,0 +1,141 @@
+import type { EventCard } from '../game/types'
+
+const bhairavaCard = (copy: number): EventCard => ({
+  id: `bhairava-${copy}`,
+  title: 'Чёрный прообраз Бхайравы',
+  text: 'На тропе встаёт тень без лица. Её нельзя взять в руку: нужно запечатать песней-мантрой.',
+  deck: 'shared',
+  kind: 'bhairava',
+  effect: { kind: 'none' },
+})
+
+/** Общая колода. Несколько копий прообраза, чтобы демон являлся в партии. */
+export const SHARED_EVENTS: EventCard[] = [
+  bhairavaCard(1),
+  bhairavaCard(2),
+  bhairavaCard(3),
+  {
+    id: 'pilgrims',
+    title: 'Дар паломников',
+    text: 'У ворот оставили масло и чётки. +2 мантры.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'gain', mantras: 2 },
+  },
+  {
+    id: 'hidden-seal',
+    title: 'Печать из клада',
+    text: 'В стене нашли медный оттиск. +1 печать.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'gain', seals: 1 },
+  },
+  {
+    id: 'abbot',
+    title: 'Благословение настоятеля',
+    text: 'Настоятель кивает. +1 мантра и +1 печать.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'gain', mantras: 1, seals: 1 },
+  },
+  {
+    id: 'whisper',
+    title: 'Шёпот сомнения',
+    text: 'Сомнение крадёт запас. −2 мантры.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'lose', mantras: 2 },
+  },
+  {
+    id: 'broken-seal',
+    title: 'Треснувшая печать',
+    text: 'Одна печать раскололась. −1 печать.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'lose', seals: 1 },
+  },
+  {
+    id: 'butter-lamps',
+    title: 'Сто лампад',
+    text: 'Свет держится до утра. +1 мантра.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'gain', mantras: 1 },
+  },
+  {
+    id: 'circle',
+    title: 'Защитный круг',
+    text: 'Мелом очертили место. +1 к защите до конца хода.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'ward', defense: 1 },
+  },
+  {
+    id: 'second-scroll',
+    title: 'Второй свиток',
+    text: 'Можно сразу взять ещё одну карту, без нового действия.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'drawAgain' },
+  },
+  {
+    id: 'tea',
+    title: 'Солёный чай',
+    text: 'Короткий привал. +2 мантры.',
+    deck: 'shared',
+    kind: 'omen',
+    effect: { kind: 'gain', mantras: 2 },
+  },
+]
+
+/** Карты, которые видит только Бон. */
+export const BON_EVENTS: EventCard[] = [
+  {
+    id: 'lake-spirit',
+    title: 'Дух Манасаровара',
+    text: 'Озеро отдаёт голос. +3 мантры.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'gain', mantras: 3 },
+  },
+  {
+    id: 'wind-cord',
+    title: 'Верёвка ветра',
+    text: 'До конца хода можно сделать ещё один шаг.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'extraMove' },
+  },
+  {
+    id: 'stone-blood',
+    title: 'Кровь камня',
+    text: 'Древний договор: +1 печать, −1 мантра.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'gain', seals: 1, mantras: -1 },
+  },
+  {
+    id: 'night-drum',
+    title: 'Ночной барабан',
+    text: 'Кожа барабана держит удар. +2 к защите до конца хода.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'ward', defense: 2 },
+  },
+  {
+    id: 'raven-omen',
+    title: 'Ворон у врат',
+    text: 'Птица роняет медный кружок. +1 печать.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'gain', seals: 1 },
+  },
+  {
+    id: 'mist-path',
+    title: 'Тропа в тумане',
+    text: 'Туман сам ведёт шаг. Ещё одно перемещение в этот ход.',
+    deck: 'bon',
+    kind: 'omen',
+    effect: { kind: 'extraMove' },
+  },
+]
