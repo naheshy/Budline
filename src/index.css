@@ -542,6 +542,149 @@ input {
   gap: 8px;
 }
 
+.lineage-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.lineage-tabs .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.lineage-block {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.lineage-head {
+  padding: 6px 2px 2px;
+}
+
+.lineage-count {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--cinnabar);
+}
+
+.hero-card {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border: 2px solid var(--ink);
+  background: rgba(255, 250, 240, 0.55);
+  color: var(--ink);
+}
+
+.hero-card.is-on {
+  background: #f7edd4;
+  box-shadow: 4px 3px 0 var(--cinnabar), -2px 2px 0 var(--saffron);
+}
+
+.riso-portrait {
+  display: block;
+  box-shadow: 3px 2px 0 var(--cinnabar);
+}
+
+.hero-name {
+  position: relative;
+  display: block;
+  font-family: Oswald, serif;
+  font-size: 20px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.hero-name::after {
+  content: attr(data-text);
+  position: absolute;
+  left: 2px;
+  top: 1px;
+  color: var(--cinnabar);
+  mix-blend-mode: multiply;
+  opacity: 0.7;
+}
+
+.hero-role,
+.hero-quote,
+.hero-stats,
+.hero-ability {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.hero-role {
+  color: var(--cinnabar);
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.hero-quote {
+  margin-top: 3px;
+  font-style: italic;
+}
+
+.hero-stats {
+  margin-top: 3px;
+  font-weight: 700;
+}
+
+.hero-ability {
+  margin-top: 3px;
+}
+
+.active-hero {
+  margin: 8px 0;
+  border: 2px solid var(--ink);
+  background: rgba(255, 250, 240, 0.72);
+  padding: 6px;
+  box-shadow: 3px 2px 0 rgba(196, 51, 42, 0.55);
+}
+
+.active-hero-toggle {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0 0 6px;
+  color: inherit;
+}
+
+.active-hero-toggle b,
+.active-hero-toggle em {
+  display: block;
+}
+
+.active-hero-toggle em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--cinnabar);
+  font-weight: 800;
+}
+
+.active-hero-more {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.active-hero-body p {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
 @media (min-width: 431px) {
   body {
     padding: 16px 0;

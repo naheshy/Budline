@@ -1,5 +1,6 @@
 import { getClan } from '../data/clans'
 import { getLocation } from '../data/locations'
+import { canUseAbility, forgeCost } from './abilities'
 import { canSeal, requiredSealPower, songMantraCost } from './combat'
 import { currentPlayer } from './selectors'
 import type { GameAction, GameState } from './types'
@@ -45,6 +46,9 @@ export function nextAiAction(state: GameState): GameAction | null {
   if (state.pendingEvent) {
     return { type: 'DISMISS_EVENT' }
   }
+  if (state.omenNote) {
+    return { type: 'DISMISS_OMEN' }
+  }
   if (state.combat) {
     const need = requiredSealPower(state, player)
     if (canSeal(state, player, Math.max(state.combat.sealsToSpend, need))) {
@@ -54,6 +58,10 @@ export function nextAiAction(state: GameState): GameAction | null {
   }
 
   const clan = getClan(player.clanId)
+
+  if (canUseAbility(state)) {
+    return { type: 'USE_ABILITY' }
+  }
 
   if (
     state.demon &&
@@ -66,7 +74,10 @@ export function nextAiAction(state: GameState): GameAction | null {
 
   if (state.demon && state.turn.movesLeft > 0) {
     const step = neighborsToward(player.locationId, state.demon.locationId)
-    if (step && (!clan.moveCostsAction || state.turn.actionsLeft > 0)) {
+    if (
+      step &&
+      (!clan.moveCostsAction || state.turn.actionsLeft > 0 || player.moveIgnoresAction)
+    ) {
       return { type: 'MOVE', locationId: step }
     }
   }
@@ -83,7 +94,7 @@ export function nextAiAction(state: GameState): GameAction | null {
     return { type: 'DRAW_EVENT' }
   }
 
-  if (player.mantras >= 3 && state.turn.actionsLeft > 0) {
+  if (player.mantras >= forgeCost(state, player) && state.turn.actionsLeft > 0) {
     return { type: 'FORGE_SEAL' }
   }
 
@@ -91,7 +102,10 @@ export function nextAiAction(state: GameState): GameAction | null {
     return { type: 'RECITE' }
   }
 
-  if (state.turn.movesLeft > 0 && (!clan.moveCostsAction || state.turn.actionsLeft > 0)) {
+  if (
+    state.turn.movesLeft > 0 &&
+    (!clan.moveCostsAction || state.turn.actionsLeft > 0 || player.moveIgnoresAction)
+  ) {
     const wander = getLocation(player.locationId).neighbors[0]
     if (wander) {
       return { type: 'MOVE', locationId: wander }

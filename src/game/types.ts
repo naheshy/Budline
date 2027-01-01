@@ -5,7 +5,46 @@ export type ClanId = 'gelug' | 'kagyu' | 'sakya' | 'nyingma' | 'bon'
 export type GameMode = 'ai' | 'hotseat'
 
 /** Экран приложения. */
-export type Screen = 'setup' | 'playing' | 'gameOver'
+export type Screen = 'setup' | 'characters' | 'playing' | 'gameOver'
+
+/** Умение персонажа: меняет правила в редьюсере. */
+export type AbilityId =
+  | 'ironStep'
+  | 'lampCircle'
+  | 'quietForge'
+  | 'djinnInterview'
+  | 'windTrace'
+  | 'pathEcho'
+  | 'rewriteShelf'
+  | 'bloodLoan'
+  | 'marginPeek'
+  | 'rereadTerma'
+  | 'softSyllable'
+  | 'keepSyllable'
+  | 'callSpirits'
+  | 'lakeMirror'
+  | 'drumPact'
+
+export interface CharacterStats {
+  mantra: number
+  seal: number
+  path: number
+  defense: number
+}
+
+export interface CharacterDefinition {
+  id: string
+  clanId: ClanId
+  name: string
+  role: string
+  quote: string
+  stats: CharacterStats
+  abilityId: AbilityId
+  abilityName: string
+  abilityText: string
+  /** Зерно для рисованного ризо-портрета. */
+  portrait: number
+}
 
 /** Тип клетки на карте обета. */
 export type LocationKind = 'monastery' | 'pass' | 'lair' | 'shrine' | 'hermitage' | 'lake'
@@ -90,6 +129,20 @@ export interface PlayerState {
   defenseWard: number
   debated: boolean
   forbiddenUsed: boolean
+  /** Выбранный персонаж. У старых сохранений может отсутствовать. */
+  characterId: string | null
+  abilityUsed: boolean
+  /** Гелуг: следующий шаг не тратит действие. */
+  moveIgnoresAction: boolean
+  /** Кагью: следующий шаг не срывает печать. */
+  safeMove: boolean
+  /** Слабое место прообраза, найденное детективом. */
+  weakSpot: number
+  forgeDiscount: boolean
+  softForbidden: boolean
+  keepActionOnFail: boolean
+  forbiddenFailed: boolean
+  forceBonDraw: boolean
 }
 
 export interface TurnState {
@@ -120,6 +173,9 @@ export interface GameState {
   screen: Screen
   mode: GameMode
   pendingClanId: ClanId | null
+  pendingCharacterId: string | null
+  /** Текст подсказки после умения «подсмотреть». */
+  omenNote: string | null
   players: PlayerState[]
   currentPlayerIndex: number
   round: number
@@ -140,8 +196,10 @@ export interface GameState {
 
 export type GameAction =
   | { type: 'SET_MODE'; mode: GameMode }
-  | { type: 'HIGHLIGHT_CLAN'; clanId: ClanId }
+  | { type: 'HIGHLIGHT_CHARACTER'; characterId: string }
   | { type: 'START_GAME' }
+  | { type: 'USE_ABILITY' }
+  | { type: 'DISMISS_OMEN' }
   | { type: 'RECITE' }
   | { type: 'FORGE_SEAL' }
   | { type: 'DEBATE' }

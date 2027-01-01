@@ -1,4 +1,5 @@
 import { getClan } from '../data/clans'
+import { getCharacter } from '../data/characters'
 import { getLocation } from '../data/locations'
 import {
   DEBATE_DEFENSE,
@@ -6,10 +7,10 @@ import {
   FORBIDDEN_FAIL_MANTRAS,
   FORBIDDEN_REWARD_MANTRAS,
   FORBIDDEN_REWARD_SEALS,
-  FORGE_COST,
   RECITE_GAIN,
   VOWS_TO_WIN,
 } from './constants'
+import { applyAbility, forgeCost } from './abilities'
 import { canSeal, requiredSealPower, songMantraCost } from './combat'
 import {
   beginTurn,
@@ -116,6 +117,7 @@ function finishTurn(state: GameState): GameState {
     round: nextRound,
     pendingEvent: null,
     combat: null,
+    omenNote: null,
   }
   next = checkWinner(next)
   if (next.screen === 'gameOver') {
@@ -134,10 +136,22 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     if (action.type === 'SET_MODE') {
       return { ...state, mode: action.mode }
     }
-    if (action.type === 'HIGHLIGHT_CLAN') {
-      return { ...state, pendingClanId: action.clanId }
+    if (action.type === 'HIGHLIGHT_CHARACTER') {
+      const character = getCharacter(action.characterId)
+      if (!character) {
+        return state
+      }
+      // Клан игрока следует за выбранным персонажем.
+      return {
+        ...state,
+        pendingCharacterId: character.id,
+        pendingClanId: character.clanId,
+      }
     }
     if (action.type === 'START_GAME') {
+      if (!state.pendingCharacterId) {
+        return state
+      }
       return startGame(state)
     }
     return state
@@ -148,6 +162,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
   }
 
   if (state.pendingEvent && action.type !== 'DISMISS_EVENT') {
+    return state
+  }
+
+  if (state.omenNote && action.type !== 'DISMISS_OMEN') {
     return state
   }
 
@@ -167,6 +185,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return pushLog(next, `Карта «${card.title}» уходит в руку.`)
     }
 
+    case 'DISMISS_OMEN': {
+      if (!state.omenNote) {
+        return state
+      }
+      return { ...state, omenNote: null }
+    }
+
+    case 'USE_ABILITY':
+      return applyAbility(state)
+
     case 'RECITE': {
       const ready = spendAction(state)
       if (!ready) return state
@@ -177,13 +205,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'FORGE_SEAL': {
-      if (player.mantras < FORGE_COST) return state
+      const cost = forgeCost(state, player)
+      if (player.mantras < cost) return state
       const ready = spendAction(state)
       if (!ready) return state
       return pushLog(
         patchPlayer(ready, {
-          mantras: player.mantras - FORGE_COST,
+          mantras: player.mantras - cost,
           seals: player.seals + 1,
+          forgeDiscount: false,
         }),
         `${player.name} куёт печать.`,
       )
@@ -208,7 +238,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const ready = spendAction(state)
       if (!ready) return state
       const rolled = nextRandom(ready.rngSeed)
-      const success = rolled.value >= 0.45
+      // Мягкий слог снижает порог удачи старого перевода.
+      const threshold = player.softForbidden ? 0.25 : 0.45
+      const success = rolled.value >= threshold
       const withSeed = { ...ready, rngSeed: rolled.seed }
       if (success) {
         return pushLog(
@@ -216,22 +248,33 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             seals: player.seals + FORBIDDEN_REWARD_SEALS,
             mantras: player.mantras + FORBIDDEN_REWARD_MANTRAS,
             forbiddenUsed: true,
+            forbiddenFailed: false,
+            softForbidden: false,
+            keepActionOnFail: false,
           }),
           `${player.name} открывает старый перевод: сила пришла.`,
         )
       }
+      const kept = player.keepActionOnFail
       return pushLog(
         patchPlayer(
           {
             ...withSeed,
-            turn: { ...withSeed.turn, actionsLeft: 0, movesLeft: 0 },
+            turn: kept
+              ? { ...withSeed.turn, actionsLeft: 1 }
+              : { ...withSeed.turn, actionsLeft: 0, movesLeft: 0 },
           },
           {
             mantras: Math.max(0, player.mantras - FORBIDDEN_FAIL_MANTRAS),
             forbiddenUsed: true,
+            forbiddenFailed: true,
+            softForbidden: false,
+            keepActionOnFail: false,
           },
         ),
-        `${player.name} срывает перевод и теряет остаток хода.`,
+        kept
+          ? `${player.name} срывает перевод, но удерживает один слог.`
+          : `${player.name} срывает перевод и теряет остаток хода.`,
       )
     }
 
@@ -241,7 +284,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const here = getLocation(player.locationId)
       if (!here.neighbors.includes(action.locationId)) return state
       let next = state
-      if (clan.moveCostsAction) {
+      const freeStep = clan.moveCostsAction && player.moveIgnoresAction
+      if (clan.moveCostsAction && !freeStep) {
         const paid = spendAction(state)
         if (!paid) return state
         next = paid
@@ -250,9 +294,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...next,
         turn: { ...next.turn, movesLeft: next.turn.movesLeft - 1 },
       }
-      next = patchPlayer(next, { locationId: action.locationId })
+      next = patchPlayer(next, {
+        locationId: action.locationId,
+        moveIgnoresAction: false,
+      })
 
-      if (clan.moveSealRisk > 0) {
+      if (clan.moveSealRisk > 0 && !player.safeMove) {
         const rolled = nextRandom(next.rngSeed)
         next = { ...next, rngSeed: rolled.seed }
         const mover = current(next)
@@ -260,6 +307,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           next = patchPlayer(next, { seals: mover.seals - 1 })
           next = pushLog(next, `${player.name} на скорости теряет печать.`)
         }
+      } else if (player.safeMove) {
+        next = patchPlayer(next, { safeMove: false })
+        next = pushLog(next, `${player.name} проходит шаг без срыва печати.`)
       }
 
       const dest = getLocation(action.locationId)
@@ -334,6 +384,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       let next = patchPlayer(state, {
         mantras: player.mantras - cost,
         seals: player.seals - seals,
+        weakSpot: 0,
       })
       next = { ...next, combat: null }
       if (success) {

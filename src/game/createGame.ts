@@ -1,3 +1,4 @@
+import { defaultCharacterId, getCharacter } from '../data/characters'
 import { BON_EVENTS, SHARED_EVENTS } from '../data/events'
 import { getClan } from '../data/clans'
 import {
@@ -7,17 +8,45 @@ import {
   TURN_INCOME_MANTRAS,
 } from './constants'
 import { shuffle } from './rng'
-import type { ClanId, GameState, PlayerState } from './types'
+import type { ClanId, EventCard, GameState, PlayerState } from './types'
 
 const AI_CLAN_ORDER: ClanId[] = ['sakya', 'gelug', 'nyingma', 'kagyu', 'bon']
 
-/** Пустой экран выбора клана. */
+/** Пустые флаги умения на старте хода. */
+export function freshAbilityFlags(): Pick<
+  PlayerState,
+  | 'abilityUsed'
+  | 'moveIgnoresAction'
+  | 'safeMove'
+  | 'weakSpot'
+  | 'forgeDiscount'
+  | 'softForbidden'
+  | 'keepActionOnFail'
+  | 'forbiddenFailed'
+  | 'forceBonDraw'
+> {
+  return {
+    abilityUsed: false,
+    moveIgnoresAction: false,
+    safeMove: false,
+    weakSpot: 0,
+    forgeDiscount: false,
+    softForbidden: false,
+    keepActionOnFail: false,
+    forbiddenFailed: false,
+    forceBonDraw: false,
+  }
+}
+
+/** Пустой экран выбора персонажа. */
 export function createSetupState(): GameState {
   return {
     version: 1,
     screen: 'setup',
     mode: 'ai',
     pendingClanId: null,
+    pendingCharacterId: null,
+    omenNote: null,
     players: [],
     currentPlayerIndex: 0,
     round: 1,
@@ -52,6 +81,7 @@ function makePlayer(
   name: string,
   clanId: ClanId,
   isAi: boolean,
+  characterId: string,
 ): PlayerState {
   const clan = getClan(clanId)
   return {
@@ -67,6 +97,8 @@ function makePlayer(
     defenseWard: 0,
     debated: false,
     forbiddenUsed: false,
+    characterId,
+    ...freshAbilityFlags(),
   }
 }
 
@@ -74,27 +106,31 @@ function opponentClan(playerClan: ClanId): ClanId {
   return AI_CLAN_ORDER.find((id) => id !== playerClan) ?? 'sakya'
 }
 
-/** Старт партии после выбора клана. */
+/** Старт партии после выбора персонажа. Клан берётся из персонажа. */
 export function startGame(setup: GameState, seed = Date.now() >>> 0): GameState {
-  const clanId = setup.pendingClanId
+  const chosen = getCharacter(setup.pendingCharacterId)
+  const clanId = chosen?.clanId ?? setup.pendingClanId
   if (!clanId) {
     return setup
   }
 
+  const humanCharacter = chosen?.id ?? defaultCharacterId(clanId)
   const shared = shuffle(SHARED_EVENTS, seed)
   const bon = shuffle(BON_EVENTS, shared.seed)
-  const human = makePlayer('p1', 'Паломник', clanId, false)
+  const human = makePlayer('p1', 'Паломник', clanId, false, humanCharacter)
   const rivalClan = opponentClan(clanId)
+  const rivalCharacter = defaultCharacterId(rivalClan)
   const rival =
     setup.mode === 'ai'
-      ? makePlayer('p2', 'Соперник', rivalClan, true)
-      : makePlayer('p2', 'Второй паломник', rivalClan, false)
+      ? makePlayer('p2', 'Соперник', rivalClan, true, rivalCharacter)
+      : makePlayer('p2', 'Второй паломник', rivalClan, false, rivalCharacter)
 
   let state: GameState = {
     ...createSetupState(),
     screen: 'playing',
     mode: setup.mode,
     pendingClanId: clanId,
+    pendingCharacterId: humanCharacter,
     players: [human, rival],
     currentPlayerIndex: 0,
     round: 1,
@@ -105,7 +141,11 @@ export function startGame(setup: GameState, seed = Date.now() >>> 0): GameState 
     nextLogId: 1,
   }
 
-  state = pushLog(state, `Обет открыт. ${getClan(clanId).name} выходит на тропу.`)
+  const hero = getCharacter(humanCharacter)
+  state = pushLog(
+    state,
+    `Обет открыт. ${hero?.name ?? 'Паломник'} из клана ${getClan(clanId).name} выходит на тропу.`,
+  )
   state = dealStartingHands(state)
   return beginTurn(state)
 }
@@ -141,6 +181,7 @@ export function beginTurn(state: GameState): GameState {
           defenseWard: 0,
           debated: false,
           forbiddenUsed: false,
+          ...freshAbilityFlags(),
         }
       : item,
   )
@@ -149,6 +190,7 @@ export function beginTurn(state: GameState): GameState {
     {
       ...state,
       players,
+      omenNote: null,
       turn: emptyTurn(player.clanId),
       pendingEvent: null,
       combat: null,
@@ -165,6 +207,16 @@ export function pushLog(state: GameState, text: string): GameState {
   }
 }
 
+/** Смотрит верх колоды, не забирая карту. Пустую колоду сначала тасует из сброса. */
+export function peekDeckTop(
+  state: GameState,
+  deck: 'shared' | 'bon',
+): { state: GameState; card: EventCard | null } {
+  const next = recycleIfNeeded(state, deck === 'bon')
+  const pile = deck === 'bon' ? next.bonDeck : next.sharedDeck
+  return { state: next, card: pile[0] ?? null }
+}
+
 /**
  * Тянет карту. Прообраз Бхайравы не идёт в руку — он встаёт на клетку игрока.
  * silentHand нужен для стартовой раздачи Сакья и Бон.
@@ -176,12 +228,24 @@ export function drawCardIntoHand(
 ): GameState {
   const player = state.players[playerIndex]
   const clan = getClan(player.clanId)
-  let next = recycleIfNeeded(state, clan.usesBonDeck)
+  const forcedBon = Boolean(player.forceBonDraw)
+  let next = recycleIfNeeded(state, clan.usesBonDeck || forcedBon)
   let useBon = false
-  if (clan.usesBonDeck && next.bonDeck.length > 0) {
+  if (forcedBon && next.bonDeck.length > 0) {
+    useBon = true
+  } else if (clan.usesBonDeck && next.bonDeck.length > 0) {
     const rolled = rollBon(next)
     useBon = rolled.useBon
     next = { ...next, rngSeed: rolled.seed }
+  }
+
+  if (forcedBon) {
+    next = {
+      ...next,
+      players: next.players.map((item, i) =>
+        i === playerIndex ? { ...item, forceBonDraw: false } : item,
+      ),
+    }
   }
 
   const fromBon = Boolean(useBon && next.bonDeck.length > 0)
@@ -195,6 +259,8 @@ export function drawCardIntoHand(
     ? { ...next, bonDeck: rest }
     : { ...next, sharedDeck: rest }
 
+  const drawer = next.players[playerIndex]
+
   if (card.kind === 'bhairava') {
     // На стартовой раздаче прообраз не является: кладём карту вниз колоды и тянем снова.
     if (silentHand) {
@@ -207,22 +273,22 @@ export function drawCardIntoHand(
     return pushLog(
       {
         ...next,
-        demon: { demonId: 'bhairava', locationId: player.locationId },
+        demon: { demonId: 'bhairava', locationId: drawer.locationId },
         pendingEvent: card,
         sharedDiscard: [...next.sharedDiscard, card],
       },
-      `${player.name} открывает чёрный прообраз Бхайравы.`,
+      `${drawer.name} открывает чёрный прообраз Бхайравы.`,
     )
   }
 
-  if (player.hand.length >= clan.handLimit) {
+  if (drawer.hand.length >= clan.handLimit) {
     const discardKey = card.deck === 'bon' ? 'bonDiscard' : 'sharedDiscard'
     return pushLog(
       {
         ...next,
         [discardKey]: [...next[discardKey], card],
       },
-      `${player.name}: рука полна, карта «${card.title}» сброшена.`,
+      `${drawer.name}: рука полна, карта «${card.title}» сброшена.`,
     )
   }
 
@@ -234,7 +300,7 @@ export function drawCardIntoHand(
   }
   return pushLog(
     { ...next, players, pendingEvent: card },
-    `${player.name} берёт карту «${card.title}».`,
+    `${drawer.name} берёт карту «${card.title}».`,
   )
 }
 

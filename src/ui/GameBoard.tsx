@@ -1,11 +1,12 @@
 import { getClan } from '../data/clans'
 import { BHAIRAVA } from '../data/demons'
 import { getLocation } from '../data/locations'
-import { FORGE_COST } from '../game/constants'
+import { forgeCost } from '../game/abilities'
 import { combatPreview } from '../game/selectors'
 import type { GameAction, GameState } from '../game/types'
 import { haptic } from '../telegram/webapp'
 import { BoardMap } from './BoardMap'
+import { CharacterCard } from './CharacterCard'
 import { RisoTitle } from './Riso'
 
 interface Props {
@@ -20,15 +21,16 @@ export function GameBoard({ state, dispatch, onNewGame }: Props) {
   const clan = getClan(player.clanId)
   const location = getLocation(player.locationId)
   const rival = state.players.find((item) => item.id !== player.id)
-  const canAct = !player.isAi && !state.pendingEvent && !state.combat
+  const canAct = !player.isAi && !state.pendingEvent && !state.combat && !state.omenNote
   const reachable =
     canAct &&
     state.turn.movesLeft > 0 &&
-    (!clan.moveCostsAction || state.turn.actionsLeft > 0)
+    (!clan.moveCostsAction || state.turn.actionsLeft > 0 || player.moveIgnoresAction)
       ? location.neighbors
       : []
   const demonHere = state.demon?.locationId === player.locationId
   const preview = combatPreview(state, player)
+  const sealCost = forgeCost(state, player)
 
   return (
     <section className="screen board-screen">
@@ -71,6 +73,8 @@ export function GameBoard({ state, dispatch, onNewGame }: Props) {
           <b>{player.vows}</b>
         </div>
       </div>
+
+      <CharacterCard state={state} player={player} dispatch={dispatch} />
 
       {rival ? (
         <p className="rival-line">
@@ -138,7 +142,7 @@ export function GameBoard({ state, dispatch, onNewGame }: Props) {
         <button
           type="button"
           className="btn"
-          disabled={!canAct || state.turn.actionsLeft <= 0 || player.mantras < FORGE_COST}
+          disabled={!canAct || state.turn.actionsLeft <= 0 || player.mantras < sealCost}
           onClick={() => {
             haptic('light')
             dispatch({ type: 'FORGE_SEAL' })
@@ -213,6 +217,26 @@ export function GameBoard({ state, dispatch, onNewGame }: Props) {
           <li key={entry.id}>{entry.text}</li>
         ))}
       </ol>
+
+      {state.omenNote ? (
+        <div className="overlay">
+          <article className="event-card">
+            <p className="eyebrow">знамение</p>
+            <h3 data-text="Знамение">Знамение</h3>
+            <p>{state.omenNote}</p>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                haptic('select')
+                dispatch({ type: 'DISMISS_OMEN' })
+              }}
+            >
+              Понятно
+            </button>
+          </article>
+        </div>
+      ) : null}
 
       {state.pendingEvent ? (
         <div className="overlay">

@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { getCharacter } from './data/characters'
 import { nextAiAction } from './game/ai'
 import { gameReducer } from './game/reducer'
 import { clearGame, loadGame, saveGame } from './game/storage'
@@ -10,7 +11,7 @@ import {
   syncBackButton,
   syncMainButton,
 } from './telegram/webapp'
-import { ClanSelect } from './ui/ClanSelect'
+import { CharacterSelect } from './ui/CharacterSelect'
 import { GameBoard } from './ui/GameBoard'
 import { PaperShell, RisoTitle } from './ui/Riso'
 
@@ -68,7 +69,7 @@ export default function App() {
       return syncMainButton({
         visible: true,
         text: 'Начать игру',
-        enabled: Boolean(state.pendingClanId),
+        enabled: Boolean(state.pendingCharacterId),
         onClick: start,
       })
     }
@@ -76,10 +77,10 @@ export default function App() {
       return syncMainButton({
         visible: true,
         text: state.combat ? 'Запечатать' : 'Завершить ход',
-        enabled: !state.pendingEvent,
+        enabled: !state.pendingEvent && !state.omenNote,
         onClick: () => {
           if (state.combat) dispatch({ type: 'RESOLVE_COMBAT' })
-          else if (!state.pendingEvent) dispatch({ type: 'END_TURN' })
+          else if (!state.pendingEvent && !state.omenNote) dispatch({ type: 'END_TURN' })
         },
       })
     }
@@ -105,20 +106,24 @@ export default function App() {
   }, [inGame, state.combat])
 
   const send = (action: GameAction) => dispatch(action)
+  const picked = getCharacter(state.pendingCharacterId)
 
   return (
     <PaperShell>
       {!inGame ? (
-        <ClanSelect
-          selected={state.pendingClanId}
+        <CharacterSelect
+          selectedId={state.pendingCharacterId}
           mode={state.mode}
-          onSelect={(clanId) => dispatch({ type: 'HIGHLIGHT_CLAN', clanId })}
+          onSelect={(character) =>
+            dispatch({ type: 'HIGHLIGHT_CHARACTER', characterId: character.id })
+          }
           onMode={(mode) => dispatch({ type: 'SET_MODE', mode })}
           onStart={start}
         />
       ) : state.players.length === 0 ? (
         <section className="screen">
           <RisoTitle text="Жёлтый обет" />
+          {picked ? <p>{picked.name}</p> : null}
         </section>
       ) : (
         <GameBoard state={state} dispatch={send} onNewGame={newGame} />

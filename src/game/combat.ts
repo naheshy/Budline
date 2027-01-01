@@ -9,7 +9,7 @@ export function requiredSealPower(state: GameState, player: PlayerState): number
   }
   const demon = getDemon(state.demon.demonId)
   const clan = getClan(player.clanId)
-  const defense = clan.defenseBonus + player.defenseWard
+  const defense = clan.defenseBonus + player.defenseWard + (player.weakSpot ?? 0)
   return Math.max(1, demon.strength - defense)
 }
 
